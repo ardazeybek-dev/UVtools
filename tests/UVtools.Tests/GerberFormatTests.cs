@@ -351,6 +351,13 @@ public class GerberFormatTests
     [InlineData("5,1,3,0,0,2,90", 200, 208, 200, 192)]
     // Center line 4x0.4 at the origin rotated 30°, which isn't a multiple of 90°
     [InlineData("21,1,4,0.4,0,0,30", 217, 210, 217, 190)]
+    // Thermal at (1,0), rotated to (0,1)
+    [InlineData("7,1,0,2,1,0.2,90", 205, 215, 215, 205)]
+    // Thermal at the origin, its gaps are on the axes without rotation
+    [InlineData("7,0,0,4,2,0.4,0", 211, 211, 215, 200)]
+    [InlineData("7,0,0,4,2,0.4,45", 215, 200, 211, 211)]
+    // Thermal without an inner circle, the gaps cross at the center
+    [InlineData("7,0,0,4,0,0.4,0", 204, 204, 200, 200)]
     public void MacroPrimitivesRotateCounterclockwise(string primitive, int litX, int litY, int darkX, int darkY)
     {
         using var mat = DrawPlate(MillimeterHeader +
@@ -428,6 +435,46 @@ public class GerberFormatTests
 
         Assert.Equal(255, PixelAt(mat, 200, 200)); // the pad under the hole
         Assert.Equal(255, PixelAt(mat, 208, 200)); // the ring
+    }
+
+    [Theory]
+    [InlineData(60, 40, 1)]
+    [InlineData(40, 60, 1)]
+    [InlineData(50, 50, 1.5)]
+    public void ThermalCoversTheRingWithoutTheGaps(float ppmmX, float ppmmY, double sizeScale)
+    {
+        using var mat = DrawNonSquarePlate(
+            "%AMTHERMAL*7,0,0,4,2,0.5,0*%\n%ADD10THERMAL*%\nD10*\nX4000000Y4000000D03*", ppmmX, ppmmY,
+            sizeScale: sizeScale);
+
+        // The area of the part of a circle that is right of and above the gaps
+        static double QuarterArea(double radius, double gap)
+            => radius * radius * (Math.PI / 4 - Math.Asin(gap / radius))
+               - gap * (Math.Sqrt(radius * radius - gap * gap) - gap);
+
+        var area = 4 * (QuarterArea(2, 0.25) - QuarterArea(1, 0.25)) * sizeScale * sizeScale;
+        Assert.InRange(CvInvoke.CountNonZero(mat) / (double)(ppmmX * ppmmY), area, area * 1.06);
+        Assert.InRange(CvInvoke.BoundingRectangle(mat).Width, 3.9 * sizeScale * ppmmX, 4 * sizeScale * ppmmX + 1);
+    }
+
+    [Fact]
+    public void ThermalGapsShowWhatIsUnderThem()
+    {
+        using var mat = DrawPlate(MillimeterHeader +
+            """
+            %AMTHERMAL*7,0,0,4,2,0.4,0*%
+            %ADD10R,1X6*%
+            %ADD11THERMAL*%
+            D10*
+            X20000000Y20000000D03*
+            D11*
+            X20000000Y20000000D03*
+            M02*
+            """, SizeF.Empty);
+
+        Assert.Equal(255, PixelAt(mat, 200, 215)); // the pad under the gap
+        Assert.Equal(255, PixelAt(mat, 211, 211)); // the ring
+        Assert.Equal(0, PixelAt(mat, 215, 200));   // a gap without a pad under it
     }
 
     [Fact]

@@ -123,6 +123,15 @@ public class Macro : IReadOnlyList<Primitive>
                 AddPrimitive(primitive);
                 break;
             }
+            // 7 Thermal: Center X, Center Y, Outer diameter, Inner diameter, Gap thickness, Rotation
+            case ThermalPrimitive.Code:
+            {
+                if (commaSplit.Length < 6) return;
+                var primitive = new ThermalPrimitive(Document, commaSplit[1], commaSplit[2], commaSplit[3], commaSplit[4], commaSplit[5]);
+                if (commaSplit.Length > 6) primitive.RotationExpression = commaSplit[6];
+                AddPrimitive(primitive);
+                break;
+            }
         }
     }
 
